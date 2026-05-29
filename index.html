@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>majid.au</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #000; overflow: hidden;
+      font-family: monospace;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    #terminal {
+      display: none;
+      position: fixed;
+      top: 24px; left: 24px;
+      width: 480px;
+      background: #000;
+      border: 1px solid #00ff41;
+      z-index: 100;
+    }
+    #terminal-bar {
+      background: #00ff41;
+      padding: 2px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: move;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    #terminal-title { font-size: 11px; color: #000; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
+    #terminal-close { font-size: 11px; color: #000; font-weight: bold; cursor: pointer; }
+
+    #terminal-body {
+      height: 340px;
+      overflow: hidden;
+      padding: 10px 14px 6px;
+      font-size: 12px;
+      line-height: 17px;
+      color: #00ff41;
+    }
+
+    .t-line  { white-space: pre-wrap; word-break: break-all; height: 17px; line-height: 17px; }
+    .t-dim   { color: #005510; }
+    .t-label { color: #007a20; }
+    .t-value { color: #00ff41; }
+    .t-err   { color: #ff4444; }
+    .t-warn  { color: #ffaa00; }
+
+    #input-row {
+      display: none;
+      padding: 0 14px 10px;
+      font-size: 12px;
+      line-height: 17px;
+      color: #00ff41;
+      flex-shrink: 0;
+    }
+    #input-row span { color: #007a20; }
+    #cmd-input {
+      background: transparent; border: none; outline: none;
+      color: #00ff41; font-family: monospace; font-size: 12px;
+      caret-color: #00ff41; width: calc(100% - 18px);
+    }
+
+    .t-cursor {
+      display: inline-block; width: 8px; height: 12px;
+      background: #00ff41;
+      animation: blink 0.7s step-end infinite;
+      vertical-align: middle; margin-left: 1px;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    #crt-off { display: none; position: fixed; inset: 0; z-index: 9999; pointer-events: none; }
+    #crt-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="terminal">
+    <div id="terminal-bar">
+      <span id="terminal-title">majid.au</span>
+      <span id="terminal-close">[x]</span>
+    </div>
+    <div id="terminal-body"></div>
+    <div id="input-row">
+      <span>$ </span><input id="cmd-input" type="text" autocomplete="off" spellcheck="false">
+    </div>
+  </div>
+
+  <div id="crt-off"><canvas id="crt-canvas"></canvas></div>
+
+  <script>
+    // ── Matrix ───────────────────────────────────────────────
+    const canvas = document.getElementById('c');
+    const ctx    = canvas.getContext('2d');
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    resize();
+
+    const fontSize = 18;
+    const CHARS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const TARGET = 'majid.au';
+    let cols, drops, targetCol, targetRow, locked, allLocked = false, terminalOpened = false;
+
+    function initMatrix() {
+      cols = Math.floor(canvas.width / fontSize);
+      drops = Array(cols).fill(1).map(() => Math.random() * -100);
+      targetCol = Math.floor((cols - TARGET.length) / 2);
+      targetRow = Math.floor((canvas.height / fontSize) / 2);
+      locked = {}; allLocked = false;
+    }
+    initMatrix();
+
+    function draw() {
+      ctx.fillStyle = 'rgba(0,0,0,0.05)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = fontSize + 'px monospace';
+      for (let i = 0; i < cols; i++) {
+        const row = Math.floor(drops[i]);
+        const isT = i >= targetCol && i < targetCol + TARGET.length;
+        if (isT) {
+          const key = i + '_' + targetRow;
+          if (!locked[key] && row >= targetRow) locked[key] = true;
+          if (locked[key]) {
+            ctx.shadowBlur = 14; ctx.shadowColor = '#00ff41';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(TARGET[i - targetCol], i * fontSize, targetRow * fontSize);
+            ctx.shadowBlur = 0;
+          }
+        }
+        const skip = isT && locked[i + '_' + targetRow] && row === targetRow;
+        if (!skip) {
+          const ch = CHARS[Math.floor(Math.random() * CHARS.length)];
+          ctx.fillStyle = row === Math.floor(drops[i]) ? '#afffb8' : '#00ff41';
+          ctx.shadowBlur = row === Math.floor(drops[i]) ? 8 : 0;
+          ctx.shadowColor = '#00ff41';
+          ctx.fillText(ch, i * fontSize, row * fontSize);
+          ctx.shadowBlur = 0;
+        }
+        if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+        drops[i] += 0.5;
+      }
+      if (!allLocked) {
+        let n = 0;
+        for (let t = 0; t < TARGET.length; t++) if (locked[(targetCol+t)+'_'+targetRow]) n++;
+        if (n === TARGET.length) allLocked = true;
+      }
+    }
+    setInterval(draw, 33);
+    window.addEventListener('resize', () => { resize(); initMatrix(); });
+
+    // ── Terminal ─────────────────────────────────────────────
+    const terminal  = document.getElementById('terminal');
+    const termBody  = document.getElementById('terminal-body');
+    const inputRow  = document.getElementById('input-row');
+    const cmdInput  = document.getElementById('cmd-input');
+
+    const MAX_LINES = 20;
+
+    const NEO_LINES = ['Wake up, Neo...', 'The Matrix has you.', 'Follow the white rabbit.'];
+
+    const ERRORS = [
+      'ERR  0x4F3A: kernel panic — not syncing: fatal exception in interrupt',
+      'WARN 0x11CC: memory corruption detected at 0xFFFF800012A3C010',
+      'ERR  0x8E01: segmentation fault (core dumped) — process 1337 killed',
+      'WARN 0x2B4D: stack smashing detected — terminating',
+      'ERR  0xDEAD: unhandled exception: access violation reading 0x00000000',
+      'ERR  0x5F2E: bus error — misaligned memory access at 0x7FFC2A110830',
+      'WARN 0x9A3C: watchdog timeout — system unresponsive for 30s',
+      'ERR  0x1B77: double free or corruption (fasttop) — aborting',
+      'ERR  0xC0DE: NMI: IOCK error (debug interrupt?) — hardware fault',
+      'WARN 0x7F1A: ECC uncorrectable memory error on DIMM_A1',
+      'ERR  0x3310: TCP checksum mismatch — packet 0xF3A2 dropped',
+      'ERR  0xBAD0: filesystem corruption detected — run fsck immediately',
+      'WARN 0x6C2B: thermal throttling: CPU temp 97°C — reducing clock',
+      'ERR  0xFEED: attempted to execute NX-protected memory at 0x7FFF0000',
+      'ERR  0x4400: out of memory — kill process or sacrifice child',
+      'WARN 0xA1B2: entropy pool exhausted — urandom blocking',
+      'ERR  0x0C3F: ACPI BIOS error: could not resolve symbol [\_SB.PCI0.LPCB]',
+    ];
+
+    let errorIdx = 0;
+    let cursorEl = null;
+
+    function appendLine(html, cls) {
+      const el = document.createElement('div');
+      el.className = 't-line' + (cls ? ' ' + cls : '');
+      el.innerHTML = html;
+      termBody.appendChild(el);
+      // remove oldest line if over limit
+      while (termBody.children.length > MAX_LINES) {
+        termBody.removeChild(termBody.firstChild);
+      }
+      return el;
+    }
+
+    function removeCursor() { if (cursorEl) { cursorEl.remove(); cursorEl = null; } }
+
+    function typeString(text) {
+      return new Promise(resolve => {
+        const el = appendLine('');
+        let i = 0;
+        cursorEl = document.createElement('span');
+        cursorEl.className = 't-cursor';
+        el.appendChild(cursorEl);
+        function next() {
+          if (i < text.length) {
+            el.insertBefore(document.createTextNode(text[i]), cursorEl);
+            i++;
+            setTimeout(next, 55 + Math.random() * 65);
+          } else { resolve(); }
+        }
+        next();
+      });
+    }
+
+    function waitForAdvance() {
+      return new Promise(resolve => {
+        function onKey(e) { if (e.key !== 'Enter') return; cleanup(); resolve(); }
+        function onClick(e) {
+          if (document.getElementById('terminal-close').contains(e.target)) return;
+          cleanup(); resolve();
+        }
+        function cleanup() {
+          document.removeEventListener('keydown', onKey);
+          document.removeEventListener('click', onClick);
+        }
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('click', onClick);
+      });
+    }
+
+    function activateInput() {
+      inputRow.style.display = 'block';
+      cmdInput.focus();
+      cmdInput.addEventListener('keydown', onCommand);
+      terminal.addEventListener('click', () => cmdInput.focus());
+    }
+
+    function onCommand(e) {
+      if (e.key !== 'Enter') return;
+      const cmd = cmdInput.value.trim().toLowerCase();
+      cmdInput.value = '';
+      if (!cmd) return;
+
+      appendLine('<span class="t-label">$ </span>' + cmd);
+
+      if (cmd === 'shutdown') {
+        inputRow.style.display = 'none';
+        appendLine('<span class="t-warn">SHUTDOWN sequence initiated...</span>');
+        setTimeout(crtShutdown, 600);
+      } else {
+        appendLine('command not found: ' + cmd, 't-err');
+        const err = ERRORS[errorIdx % ERRORS.length];
+        errorIdx++;
+        appendLine(err, err.startsWith('ERR') ? 't-err' : 't-warn');
+      }
+    }
+
+    async function runTerminal() {
+      for (let i = 0; i < NEO_LINES.length; i++) {
+        await typeString(NEO_LINES[i]);
+        await waitForAdvance();
+        removeCursor();
+        appendLine('');
+      }
+      removeCursor();
+
+      appendLine('<span class="t-dim">----------------------------------------</span>');
+      appendLine('<span class="t-label">$ whoami</span>');
+      appendLine('<span class="t-dim">----------------------------------------</span>');
+      appendLine('');
+
+      let ip='n/a',city='n/a',region='n/a',country='n/a',org='n/a',loc='n/a',tz='n/a';
+      try {
+        const d = await fetch('https://ipapi.co/json/').then(r=>r.json());
+        ip=d.ip||'n/a'; city=d.city||'n/a'; region=d.region||'n/a';
+        country=d.country_name||'n/a'; org=d.org||'n/a';
+        loc=d.latitude&&d.longitude?d.latitude+', '+d.longitude:'n/a';
+        tz=d.timezone||'n/a';
+      } catch(e){}
+
+      const rows = [
+        ['IP ADDRESS', ip], ['COUNTRY', country], ['REGION', region],
+        ['CITY', city], ['COORDS', loc],
+        ['TIMEZONE', Intl.DateTimeFormat().resolvedOptions().timeZone||tz],
+        ['ISP / ORG', org], ['LANGUAGE', navigator.language||'n/a'],
+        ['RESOLUTION', window.screen.width+'x'+window.screen.height],
+        ['TIMESTAMP', new Date().toUTCString()],
+      ];
+
+      await new Promise(resolve => {
+        let i = 0;
+        function next() {
+          if (i >= rows.length) { resolve(); return; }
+          const [lbl, val] = rows[i++];
+          appendLine(`<span class="t-label">${lbl.padEnd(11)}</span><span class="t-value">${val}</span>`);
+          setTimeout(next, 90);
+        }
+        next();
+      });
+
+      activateInput();
+    }
+
+    function openTerminal() {
+      if (terminalOpened) return;
+      terminalOpened = true;
+      terminal.style.display = 'block';
+      runTerminal();
+    }
+
+    document.addEventListener('click', e => {
+      if (!allLocked) return;
+      if (!terminalOpened && !terminal.contains(e.target)) openTerminal();
+    });
+
+    // ── Draggable ────────────────────────────────────────────
+    const bar = document.getElementById('terminal-bar');
+    let dragging = false, ox = 0, oy = 0;
+    bar.addEventListener('mousedown', e => {
+      dragging = true;
+      const r = terminal.getBoundingClientRect();
+      ox = e.clientX - r.left; oy = e.clientY - r.top;
+      terminal.style.top = r.top + 'px'; terminal.style.left = r.left + 'px';
+    });
+    document.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      terminal.style.top = (e.clientY - oy) + 'px';
+      terminal.style.left = (e.clientX - ox) + 'px';
+    });
+    document.addEventListener('mouseup', () => dragging = false);
+    document.getElementById('terminal-close').addEventListener('click', e => {
+      e.stopPropagation(); terminal.style.display = 'none';
+    });
+
+    // ── CRT Shutdown ─────────────────────────────────────────
+    function crtShutdown() {
+      const overlay = document.getElementById('crt-off');
+      const cc = document.getElementById('crt-canvas');
+      overlay.style.display = 'block';
+      cc.width = window.innerWidth; cc.height = window.innerHeight;
+      const cx = cc.getContext('2d');
+      let phase = 0, start = null;
+
+      function step(ts) {
+        if (!start) start = ts;
+        const elapsed = ts - start;
+        cx.clearRect(0, 0, cc.width, cc.height);
+
+        if (phase === 0) {
+          const t = Math.min(elapsed / 350, 1);
+          const ease = 1 - Math.pow(1 - t, 3);
+          const lineH = cc.height * (1 - ease);
+          const lineY = (cc.height - lineH) / 2;
+          cx.fillStyle = `rgba(0,0,0,${ease * 0.95})`;
+          cx.fillRect(0, 0, cc.width, cc.height);
+          const grad = cx.createLinearGradient(0, lineY, 0, lineY + Math.max(lineH, 2));
+          grad.addColorStop(0,   'rgba(180,255,180,0)');
+          grad.addColorStop(0.4, `rgba(200,255,200,${0.3 + ease * 0.7})`);
+          grad.addColorStop(0.5, `rgba(255,255,255,${0.6 + ease * 0.4})`);
+          grad.addColorStop(0.6, `rgba(200,255,200,${0.3 + ease * 0.7})`);
+          grad.addColorStop(1,   'rgba(180,255,180,0)');
+          cx.fillStyle = grad;
+          cx.fillRect(0, lineY, cc.width, Math.max(lineH, 2));
+          if (t >= 1) { phase = 1; start = ts; }
+        } else if (phase === 1) {
+          const t = Math.min(elapsed / 250, 1);
+          const ease = t * t;
+          const midY = cc.height / 2;
+          const lineW = cc.width * (1 - ease);
+          const lineX = (cc.width - lineW) / 2;
+          cx.fillStyle = '#000'; cx.fillRect(0, 0, cc.width, cc.height);
+          if (lineW > 0) {
+            const grad = cx.createLinearGradient(lineX, 0, lineX + lineW, 0);
+            grad.addColorStop(0,   'rgba(255,255,255,0)');
+            grad.addColorStop(0.1, `rgba(220,255,220,${1-ease})`);
+            grad.addColorStop(0.5, `rgba(255,255,255,${1-ease})`);
+            grad.addColorStop(0.9, `rgba(220,255,220,${1-ease})`);
+            grad.addColorStop(1,   'rgba(255,255,255,0)');
+            cx.fillStyle = grad;
+            cx.fillRect(lineX, midY - 1, lineW, 2);
+          }
+          if (t >= 1) { phase = 2; start = ts; }
+        } else if (phase === 2) {
+          cx.fillStyle = '#000'; cx.fillRect(0, 0, cc.width, cc.height);
+          const t = Math.min(elapsed / 400, 1);
+          if (t < 0.6 && Math.random() < 0.15) {
+            for (let n = 0; n < 4; n++) {
+              cx.fillStyle = `rgba(0,255,65,${Math.random() * 0.3})`;
+              cx.fillRect(Math.random() * cc.width, cc.height/2 + (Math.random()-0.5)*4, Math.random()*60+10, 1);
+            }
+          }
+          if (t >= 1) { overlay.style.pointerEvents = 'all'; return; }
+        }
+        requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+  </script>
+</body>
+</html>
